@@ -1,0 +1,237 @@
+// A card's page, as a graded slab: the label (name, number, rarity, condition), the card, its price and how it has moved,
+// your copies of it, your decks it's in, and its parallels and promos.
+import {html, useState, useEffect, Icon, Sleeve, Spark, money, signed, plural, cleanName, versionOf, labelOf, foilOf, rarityWords, Energy, toast, uid, tcgplayerUrl, ebayUrl, round2, fmtDate} from "../ui.js";
+import {db, useDb, put, remove, setSetting} from "../store.js";
+import {pcKeyNow, pcLookup, pcKnown, pcWhy, pcSearch, pcChoose, usePc, GRADE_LABELS} from "../pricecharting.js";
+import {COMPANIES, companyName} from "../grading.js";
+import {useProducts, priceOf, editionsOf, printings, condName, condFactor, copyValue, CONDITIONS, priceFrom} from "../data.js";
+import {back, go} from "../nav.js";
+import {AddSheet, PlacePicker} from "./add.js";
+import {PhotoSheet} from "./photo.js";
+import {ownPhoto, wrongPhoto} from "../photos.js";
+import {OpenButton, OpeningsOf, OpenOrSell} from "./opening.js";
+import {InDecks} from "./decks.js";
+
+export function CardScreen({id, item}) {
+  const db = useDb();
+  const products = useProducts([id]);
+  const p = products.get(id);
+  const copies = db.items.filter(x => x.pid === id);
+  const copy = copies.find(x => x.id === item) || copies[0] || null;
+  const [ed, setEd] = useState(null);
+  const [adding, setAdding] = useState(false);   // (false, "mine" or "shop")
+  const [editing, setEditing] = useState(null);
+  const [moving, setMoving] = useState(false);
+  const [photo, setPhoto] = useState(false);
+  const [others, setOthers] = useState([]);
+  useEffect(() => { let live = true; setOthers([]); printings(id).then(l => live && setOthers(l.filter(x => x.id !== id))); return () => { live = false; }; }, [id]);
+  const head = html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Back"><${Icon} name="back"/></button>
+    <h1>${p ? p.setName : ""}</h1></header>`;
+  if (!p) return head;
+  // (TCGplayer's photo the wrong card's: not shown for this printing, here or anywhere, another printing's photo
+  // instead; undone the same way)
+  const wrong = wrongPhoto(id);
+  const markWrong = () => {
+    const was = db.settings.wrongPhotos || [];
+    setSetting("wrongPhotos", wrong ? was.filter(x => x !== id) : was.concat([id]));
+    if (!wrong) toast("TCGplayer's photo hidden for this card", () => setSetting("wrongPhotos", was));
+  };
+  const eds = editionsOf(p), showEd = ed || (copy && copy.ed) || eds[0];
+  const pr = priceOf(p, showEd);
+  const foil = p.tag === "ap" && showEd === "Foil" ? "rainbow" : foilOf(p.rarity, p.name);
+  const version = versionOf(p.name);
+  const wanted = db.wants.find(w => w.pid === id);
+  // (a near-mint copy that isn't graded or away being graded: one that could be sent)
+  const raw = p.kind === "card" ? copies.find(c => !c.grade && !c.grading && c.cond === "NM" && (!copy || c.id === copy.id)) || copies.find(c => !c.grade && !c.grading && c.cond === "NM") : null;
+  const change = (then) => pr && then != null && pr.m != null ? pr.m - then : null;
+  // (what it was then, and how far it has come since)
+  const fact = (label, then) => { const c = change(then); return html`<div class="fact"><b>${money(then)}</b><span>${label}</span>${c != null && Math.abs(c) >= 0.01 ? html`<span class=${"fact-change " + (c > 0 ? "gain" : "loss")}>${signed(c)} since</span>` : null}</div>`; };
+  return html`${head}
+    <div class="slab">
+      <div class="slab-case">
+        <div class=${"slab-label" + (foil ? " foil-" + foil : "")}>
+          <div class="slab-name">${cleanName(p.name)}</div>
+          <div class="slab-grade">${copy && copy.grade ? copy.grade.g : copy ? copy.cond : p.kind === "sealed" ? "Sealed" : "NM"}<small>${copy && copy.grade ? companyName(copy.grade.co) : copy ? condName(copy.cond) : "Market"}</small></div>
+          <div class="slab-code">${[p.number || p.setCode, labelOf(p), version, eds.length > 1 && showEd !== "Normal" ? showEd : ""].filter(Boolean).join(" · ")}</div>
+        </div>
+        <${Sleeve} p=${p} size="big" eager/>
+      </div>
+      <div>
+        <p class="price-big">${money(pr && pr.m)}</p>
+        <p class="hint" style="margin:6px 0 0">${pr ? priceFrom(p, pr) + (copy && copy.cond !== "NM" ? ". Your " + condName(copy.cond).toLowerCase() + " copy: about " + money(pr.m * condFactor(copy.cond)) : "") : "TCGplayer has no price for this yet."}</p>
+        ${p.kind !== "sealed" ? html`<p class="card-about"><${Energy} color=${p.color}/>${[p.color, p.type, rarityWords(p.rarity), p.titleName].filter((x, i, l) => x && l.indexOf(x) === i).join(" · ")}</p>` : null}
+        ${eds.length > 1 ? html`<div class="seg" style="margin-top:14px">${eds.map(e => html`<button type="button" class="chip" aria-pressed=${showEd === e} onClick=${() => setEd(e)}>${e}</button>`)}</div>` : null}
+        ${pr ? html`<div class="facts facts-4">
+          <div class="fact"><b>${money(pr.low)}</b><span>Lowest listing</span></div>
+          ${fact("Yesterday", pr.d1)}${fact("A week ago", pr.d7)}${fact("A month ago", pr.d30)}
+        </div>
+        <${Spark} cls="chart" points=${[pr.d30, pr.d7, pr.d1, pr.m]} label="Price over the last month"/>
+        <div class="chart-ends hint"><span>A month ago</span><span>Today</span></div>` : null}
+        <div class="btn-row">
+          ${p.kind === "sealed" ? html`<${OpenButton} p=${p} copy=${copy}/>` : null}
+          <button class=${"btn" + (p.kind === "sealed" && copy ? "" : " btn-ink")} type="button" onClick=${() => setAdding("mine")}><${Icon} name="plus"/>${copies.some(c => !c.stock) ? "Add another" : "Add to collection"}</button>
+          <button class="btn" type="button" onClick=${() => setAdding("shop")}>Add to shop stock</button>
+          ${wanted ? html`<a class="btn" href="#/hunt">On your want list${wanted.target != null ? " · " + money(wanted.target) : ""}</a>`
+            : html`<button class="btn" type="button" onClick=${() => toast("Added to your want list", put("wants", {id: uid(), pid: id, target: null, note: "", added: new Date().toISOString()}))}>Want it</button>`}
+          <button class="btn btn-quiet" type="button" onClick=${() => setPhoto(true)}><${Icon} name="camera"/>${ownPhoto(p.id) ? "Your photo" : "Add your photo"}</button>
+          ${!p.noPhoto && p.kind !== "sealed" ? html`<button class="btn btn-quiet" type="button" aria-pressed=${wrong} onClick=${markWrong}>${wrong ? "Undo wrong photo" : "Wrong photo"}</button>` : null}
+          <a class="btn btn-quiet" href=${tcgplayerUrl(p)} target="_blank" rel="noopener"><${Icon} name="link"/>TCGplayer</a>
+          <a class="btn btn-quiet" href=${ebayUrl(p)} target="_blank" rel="noopener"><${Icon} name="link"/>eBay</a>
+          ${raw ? html`<button class="btn btn-quiet" type="button" onClick=${() => { setSetting("gradingPlan", [...new Set((db.settings.gradingPlan || []).concat(raw.id))]); go("insights/grading"); }}>Get it graded</button>` : null}
+        </div>
+        ${p.kind === "card" ? html`<${GradedPrices} p=${p} ed=${showEd}/>` : null}
+        ${copies.length ? html`<div class="section-h"><h2>Your copies</h2><span class="hint">${plural(copies.reduce((t, c) => t + c.qty, 0), "card")}</span>
+            ${copies.some(c => !c.grading) ? html`<button class="btn btn-quiet copies-move" type="button" onClick=${() => setMoving(true)}><${Icon} name="move"/>Move</button>` : null}</div>
+          <div class="rows">${copies.map(c => html`<button type="button" class="row" onClick=${() => setEditing(c)}>
+            <span class="code">×${c.qty}</span>
+            <span><div class="row-title">${c.grade ? c.grade.co + " " + c.grade.g + (c.ed ? ", " + c.ed : "") : (c.ed || "Any finish") + ", " + condName(c.cond)}</div>
+              <div class="row-sub">${[c.grading ? "At " + companyName(c.grading.co) + " since " + fmtDate(c.grading.sent) : c.stock ? "For sale in the shop" : c.place || "No place set", c.paid != null ? "paid " + money(c.paid) + " each" : "", c.grade && c.grade.cert ? "cert " + c.grade.cert : ""].filter(Boolean).join(" · ")}</div></span>
+            <span class="row-end num">${money(copyValue(c, p) != null ? copyValue(c, p) * c.qty : null)}</span></button>`)}</div>` : null}
+        ${p.kind === "card" ? html`<${InDecks} p=${p}/>` : null}
+        ${p.kind === "sealed" ? html`<${OpenOrSell} p=${p}/><${OpeningsOf} p=${p}/>` : null}
+      </div>
+    </div>
+    ${others.length ? html`<div class="section-h"><h2>Parallels and other printings</h2><span class="hint">${plural(others.length, "printing")}</span></div>
+      <div class="cards" style="--cols:var(--add-cols,3)">${others.slice(0, 30).map(o => html`<a class="tile" key=${o.id} href=${"#/card/" + o.id}>
+        <${Sleeve} p=${o} qty=${0}/>
+        <div class="tile-meta"><div class="tile-name">${[labelOf(o), versionOf(o.name).split(" · ")[0]].filter(Boolean).join(" · ")}</div><div class="tile-sub">${o.setCode}</div><div class="tile-price">${money(priceOf(o)?.m)}</div></div></a>`)}</div>` : null}
+    ${adding ? html`<${AddSheet} p=${p} forShop=${adding === "shop"} onClose=${() => setAdding(false)}/>` : null}
+    ${editing ? html`<${EditSheet} p=${p} c=${editing} onClose=${() => setEditing(null)}/>` : null}
+    ${moving ? html`<${MoveSheet} p=${p} copies=${copies.filter(c => !c.grading)} start=${copy} onClose=${() => setMoving(false)}/>` : null}
+    ${photo ? html`<${PhotoSheet} p=${p} onClose=${() => setPhoto(false)}/>` : null}`;
+}
+
+// ---------- moving copies to another place: some of them (the rest stay) or all; onto a copy just like them that's
+// already there, else a copy of their own ----------
+export const placeKey = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+const sameCopy = (a, b) => a.pid === b.pid && (a.ed || "") === (b.ed || "") && a.cond === b.cond && (a.paid ?? null) === (b.paid ?? null)
+  && !!a.stock === !!b.stock && JSON.stringify(a.grade || null) === JSON.stringify(b.grade || null) && !a.grading && !b.grading;
+// n of copy c to place `to`: undoes itself
+export function moveCopies(c, n, to) {
+  const place = String(to || "").trim().replace(/\s+/g, " ");
+  const there = db.items.find(x => x.id !== c.id && sameCopy(x, c) && placeKey(x.place) === placeKey(place));
+  const undos = [];
+  if (n >= c.qty) {
+    if (there) { undos.push(put("items", Object.assign({}, there, {qty: there.qty + c.qty}))); undos.push(remove("items", c.id)); }
+    else undos.push(put("items", Object.assign({}, c, {place})));
+  } else {
+    undos.push(put("items", Object.assign({}, c, {qty: c.qty - n})));
+    undos.push(there ? put("items", Object.assign({}, there, {qty: there.qty + n})) : put("items", Object.assign({}, c, {id: uid(), qty: n, place})));
+  }
+  return () => undos.reverse().forEach(u => u());
+}
+const copyWords = c => [c.grade ? c.grade.co + " " + c.grade.g : (c.ed || "Any finish") + ", " + condName(c.cond), c.stock ? "in the shop" : ""].filter(Boolean).join(", ");
+function MoveSheet({p, copies, start, onClose}) {
+  const [from, setFrom] = useState((copies.find(c => start && c.id === start.id) || copies[0]).id);
+  const c = copies.find(x => x.id === from) || copies[0];
+  const [n, setN] = useState(c.qty);
+  const [to, setTo] = useState("");
+  const pick = x => { setFrom(x.id); setN(x.qty); };
+  const ok = c && n >= 1 && n <= c.qty && !!placeKey(to) && placeKey(to) !== placeKey(c.place);
+  const move = () => {
+    if (!ok) return;
+    const undo = moveCopies(c, n, to);
+    toast("Moved " + plural(n, "copy", "copies") + " of " + cleanName(p.name) + " to " + to.trim(), undo);
+    onClose();
+  };
+  return html`<div class="scrim" onClick=${onClose}></div>
+    <div class="sheet move-sheet" role="dialog" aria-modal="true" aria-labelledby="moveTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="moveTitle">Move copies</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
+      <p class="hint" style="margin-top:0">${cleanName(p.name)}${p.number ? " · " + p.number : ""}</p>
+      ${copies.length > 1 ? html`<div class="field"><span>Which copies</span><div class="rows">${copies.map(x => html`<button type="button" class="row" key=${x.id} aria-pressed=${x.id === c.id} onClick=${() => pick(x)}>
+          <span class="filter-tick" aria-hidden="true">${x.id === c.id ? "✓" : ""}</span>
+          <span><div class="row-title">×${x.qty} · ${copyWords(x)}</div><div class="row-sub">${x.place || "No place set"}</div></span></button>`)}</div></div>`
+        : html`<p class="hint">×${c.qty} · ${copyWords(c)} · now in ${c.place || "no place"}</p>`}
+      ${c.qty > 1 ? html`<div class="field"><span>How many to move</span><div class="stepper">
+          <button type="button" aria-label="One fewer" disabled=${n <= 1} onClick=${() => setN(Math.max(1, n - 1))}>−</button><output aria-live="polite">${n}</output>
+          <button type="button" aria-label="One more" disabled=${n >= c.qty} onClick=${() => setN(Math.min(c.qty, n + 1))}>+</button></div>
+          <span class="hint">of ${c.qty}${n < c.qty ? "; " + plural(c.qty - n, "stays", "stay") + " in " + (c.place || "no place") : ""}</span></div>` : null}
+      <${PlacePicker} value=${to} onChange=${setTo} label="Move to" placeholder="Like Deck box"/>
+      <button class="btn btn-ink btn-block" type="button" disabled=${!ok} onClick=${move}>${ok ? "Move " + plural(n, "copy", "copies") + " to " + to.trim() : "Choose where they go"}</button>
+    </div>`;
+}
+
+// changing a copy: how many, condition, edition, place, price paid; into the shop or out of the collection
+function EditSheet({p, c, onClose}) {
+  const [qty, setQty] = useState(c.qty), [cond, setCond] = useState(c.cond), [ed, setEd] = useState(c.ed);
+  const [place, setPlace] = useState(c.place || ""), [paid, setPaid] = useState(c.paid == null ? "" : String(c.paid)), [stock, setStock] = useState(!!c.stock);
+  const [gco, setGco] = useState(c.grade ? c.grade.co : ""), [gg, setGg] = useState(c.grade ? c.grade.g : "");
+  const eds = editionsOf(p);
+  const save = () => {
+    const rec = Object.assign({}, c, {qty, cond, ed, place: place.trim(), paid: paid === "" ? null : round2(+paid), stock});
+    delete rec.print;
+    if (gco && String(gg).trim()) rec.grade = Object.assign({}, c.grade || {}, {co: gco, g: String(gg).trim()}); else delete rec.grade;
+    toast("Saved", put("items", rec));
+    onClose();
+  };
+  const drop = () => { toast("Removed " + plural(c.qty, "copy", "copies") + " of " + cleanName(p.name), remove("items", c.id)); onClose(); };
+  return html`<div class="scrim" onClick=${onClose}></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="editTitle">Your copy</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
+      ${eds.length > 1 ? html`<div class="field"><span>Finish</span><div class="seg">${eds.map(e => html`<button type="button" class="chip" aria-pressed=${ed === e} onClick=${() => setEd(e)}>${e}</button>`)}</div></div>` : null}
+      <div class="field"><span>Condition</span><div class="seg">${CONDITIONS.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${cond === k} title=${l} onClick=${() => setCond(k)}>${k}</button>`)}</div></div>
+      <div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:end">
+        <div class="field"><span>How many</span><div class="stepper"><button type="button" aria-label="One fewer" onClick=${() => setQty(Math.max(1, qty - 1))}>−</button><output>${qty}</output><button type="button" aria-label="One more" onClick=${() => setQty(qty + 1)}>+</button></div></div>
+        <label class="field"><span>Paid each</span><input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$" value=${paid} onInput=${e => setPaid(e.target.value)}/></label>
+      </div>
+      <${PlacePicker} value=${place} onChange=${setPlace} label="Where it's kept" placeholder="Like Bleach binder"/>
+      ${p.kind === "card" ? html`<div class="field"><span>Graded (a slab)</span><div style="display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:10px">
+        <select class="input" aria-label="Grading company" value=${gco} onChange=${e => setGco(e.target.value)}><option value="">Not graded</option>${COMPANIES.map(x => html`<option value=${x.id}>${x.name}</option>`)}<option value="Other">Another company</option></select>
+        <input class="input" aria-label="Grade" placeholder="Grade" disabled=${!gco} value=${gg} onInput=${e => setGg(e.target.value)}/></div></div>` : null}
+      <div class="field"><span>Whose</span><div class="seg"><button type="button" class="chip" aria-pressed=${!stock} onClick=${() => setStock(false)}>My collection</button><button type="button" class="chip" aria-pressed=${stock} onClick=${() => setStock(true)}>For sale in the shop</button></div></div>
+      <div class="btn-row"><button class="btn btn-ink" type="button" onClick=${save}>Save</button><button class="btn btn-quiet" type="button" onClick=${drop}><${Icon} name="trash"/>Remove</button></div>
+    </div>`;
+}
+
+// What graded copies sell for, from PriceCharting (eBay sales), for this printing and edition; and picking the match
+// yourself when Union Arena Vault can't tell which of PriceCharting's listings it is
+// what to look a card up by on PriceCharting: its name and number
+const pcQuery = p => ("union arena " + cleanName(p.name) + " " + (p.code || "")).trim();
+function GradedPrices({p, ed}) {
+  const pc = usePc();
+  const key = pcKeyNow();
+  const [asking, setAsking] = useState(false);
+  const [err, setErr] = useState("");
+  const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    setAsking(true); setErr("");
+    pcLookup(p, ed).catch(e => live && setErr(e.badKey ? "PriceCharting didn't accept your key (Settings)." : "Couldn't reach PriceCharting just now.")).finally(() => live && setAsking(false));
+    return () => { live = false; };
+  }, [p.id, ed, key]);
+  const k = pcKnown(p, ed), why = pcWhy(p, ed);
+  const rows = k ? GRADE_LABELS.filter(([f]) => k[f] != null) : [];
+  const q = encodeURIComponent(pcQuery(p));
+  return html`<div class="section-h"><h2>Graded prices</h2><span class="hint">PriceCharting, eBay sales</span></div>
+    ${!key ? html`<p class="hint" style="margin-top:0">Add your PriceCharting key in <a href="#/settings">Settings</a> to see what graded copies of this card sell for.</p>`
+      : k && rows.length ? html`<div class="facts facts-4" style="margin-top:0">${rows.map(([f, l]) => html`<div class="fact"><b>${money(k[f])}</b><span>${l}</span></div>`)}</div>
+        <p class="hint">${k.vol ? "About " + plural(Math.round(k.vol), "sale") + " a year. " : ""}<a href=${"https://www.pricecharting.com/search-products?type=prices&q=" + q} target="_blank" rel="noopener">On PriceCharting</a> · <button class="link" type="button" onClick=${() => setPicking(true)}>Not this card?</button></p>`
+      : asking || pc.busy ? html`<p class="hint" style="margin-top:0">Asking PriceCharting…</p>`
+      : err ? html`<p class="hint" style="margin-top:0">${err}</p>`
+      : html`<p class="hint" style="margin-top:0">${why === "none" ? "You marked this card as not on PriceCharting." : why || "PriceCharting has no graded prices for it."} <button class="link" type="button" onClick=${() => setPicking(true)}>Pick the match yourself</button></p>`}
+    ${picking ? html`<${PickPc} p=${p} ed=${ed} onClose=${() => setPicking(false)}/>` : null}`;
+}
+function PickPc({p, ed, onClose}) {
+  const [q, setQ] = useState(pcQuery(p));
+  const [res, setRes] = useState(null);
+  const [err, setErr] = useState("");
+  const look = () => { setRes(null); setErr(""); pcSearch(q).then(setRes, e => setErr(e.badKey ? "PriceCharting didn't accept your key (Settings)." : "Couldn't reach PriceCharting just now.")); };
+  useEffect(look, []);
+  const choose = it => pcChoose(p, ed, it).then(() => { toast(it === "none" ? "Marked as not on PriceCharting" : "Matched with PriceCharting"); onClose(); }, () => toast("Couldn't reach PriceCharting just now."));
+  return html`<div class="scrim" onClick=${onClose}></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pcTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="pcTitle">Which is it on PriceCharting?</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
+      <p class="hint" style="margin-top:0">${[p.number, p.setName, versionOf(p.name), ed].filter(Boolean).join(" · ")}</p>
+      <form style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:12px" onSubmit=${e => { e.preventDefault(); look(); }}>
+        <input class="input" aria-label="Search PriceCharting" value=${q} onInput=${e => setQ(e.target.value)}/><button class="btn" type="submit">Search</button></form>
+      ${err ? html`<p class="hint">${err}</p>` : !res ? html`<p class="hint">Asking PriceCharting…</p>` : !res.length ? html`<p class="hint">Nothing found. Try fewer words, like just the card's name.</p>`
+        : html`<div class="rows">${res.slice(0, 20).map(it => html`<div class="row" key=${it.id} style="grid-template-columns:minmax(0,1fr) auto">
+          <span><div class="row-title" style="white-space:normal">${it.name}</div><div class="row-sub">${it.set.replace(/^union arena\s*/i, "")}${it["10"] != null ? " · PSA 10 " + money(it["10"]) : ""}</div></span>
+          <button class="btn btn-quiet" style="min-height:36px;padding:0 12px" type="button" onClick=${() => choose(it)}>This is it</button></div>`)}</div>`}
+      <div class="btn-row"><button class="btn btn-quiet" type="button" onClick=${() => choose("none")}>It isn't on PriceCharting</button></div>
+    </div>`;
+}
