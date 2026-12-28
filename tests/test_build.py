@@ -166,6 +166,32 @@ class Decks(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_decks.read_feed(b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "b">]><rss/>')
 
+    def test_the_front_page(self):
+        row = lambda href, text: '<li><a class="r" href="%s"><img alt="Mirko Union Arena decklist"><span><b>%s</b></a> <a href="/go/tcgplayer/1.html">TCGplayer</a></li>' % (href, text)
+        page = "<html><ul>" + "".join([
+            row("/decklists/mirko-red/tournament-3rd-mha-1.html", "Mirko (Red)</b><span>tournament list · Bear Cave CCG Local · Somebody · 2026-12-26</span></span><time>2026-12-26</time>"),
+            row("/decklists/eren-jaeger-attack-titan-red/event-1st-aot-2.html", "Eren Jaeger (Attack Titan) (Red)</b><span>event list · Hotkei Weekly | 12/23/26 · [X] Player77 · 2026-12-23</span></span>"),
+            row("/decklists/rem-blue/contender-consensus.html", "Rem (Blue)</b><span>consensus 50 · 2026-12-27 · 2026-12-27</span></span>"),
+            row("https://example.com/decklists/x-red/tournament-1st-3.html", "X (Red)</b><span>tournament list · Nowhere · Somebody · 2026-12-26</span></span>")]) + "</ul></html>"
+        got = build_decks.read_front(page)
+        self.assertEqual([(d["name"], d["color"], d["place"], d["event"], d["date"], d["url"]) for d in got], [
+            ("Mirko", "Red", 3, "Bear Cave CCG Local", "2026-12-26", build_decks.SITE + "decklists/mirko-red/tournament-3rd-mha-1.html"),
+            ("Eren Jaeger (Attack Titan)", "Red", 1, "Hotkei Weekly | 12/23/26", "2026-12-23", build_decks.SITE + "decklists/eren-jaeger-attack-titan-red/event-1st-aot-2.html")])
+        self.assertNotIn("Player77", json.dumps(got))
+        # (the same deck there twice: once)
+        twice = got + [dict(got[0], url=build_decks.SITE + "decklists/mirko-red/event-3rd-mha-9.html")]
+        self.assertEqual(len(build_decks.merge(twice, [], date(2026, 12, 28))), 2)
+
+    def test_what_the_site_allows(self):
+        kept = build_decks.fetch
+        self.addCleanup(lambda: setattr(build_decks, "fetch", kept))
+        build_decks.fetch = lambda url: b"User-agent: *\nDisallow: /private/\n\nUser-agent: UnionArenaVault\nDisallow: /feed.xml"
+        may = build_decks.allowed()
+        self.assertFalse(may(build_decks.FEED))
+        build_decks.fetch = lambda url: b"User-agent: *\nAllow: /"
+        may = build_decks.allowed()
+        self.assertTrue(may(build_decks.FEED) and may(build_decks.SITE))
+
     def test_kept_from_before(self):
         d = lambda i, day, place=1: {"name": "D%d" % i, "color": "", "place": place, "event": "", "date": day, "url": build_decks.SITE + str(i)}
         got = build_decks.merge([d(1, "2026-12-16", 2), d(2, "2026-12-16", 1)], [d(1, "2026-12-16", 8), d(3, "2026-12-01"), d(4, "2026-01-01"), {"url": "https://example.com/x", "date": "2026-12-16"}], date(2026, 12, 17))

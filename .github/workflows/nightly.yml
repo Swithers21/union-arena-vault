@@ -1,7 +1,7 @@
 name: Nightly prices and website
 
 # Every evening, after TCGplayer's prices refresh on TCGCSV: the tests, then today's Union Arena cards and prices
-# (TCGplayer), the newest tournament decks (Union Arena Decklists' feed), and the website published with them. A push to
+# (TCGplayer), the newest tournament decks (Union Arena Decklists), and the website published with them. A push to
 # main publishes too.
 #
 # Before the first run: Settings > Pages > Build and deployment > Source: "GitHub Actions".

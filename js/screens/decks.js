@@ -1,5 +1,5 @@
 // Decks: your own deck lists, pasted in and held against your cards, and the newest tournament lists to paste from
-// (decks.json, read each night from Union Arena Decklists' feed: names and links; the lists themselves are on its site).
+// (decks.json, read each night from Union Arena Decklists: names and links; the lists themselves are on its site).
 // A deck's page: how much of it you have, what's missing and what that costs, whether it breaks a deck's rules (50 cards
 // of one title, up to 4 of a number), the whole list as cards, and the missing ones onto your want list in one go.
 import {html, useState, useEffect, useMemo, Icon, Energy, Sleeve, CardGrid, money, moneyBig, plural, fmtDate, toast, uid, tcgplayerUrl} from "../ui.js";
@@ -104,7 +104,7 @@ function LatestView({onPaste}) {
       <a href=${d.url} target="_blank" rel="noopener"><div class="row-title"><${Energy} color=${d.color}/>${d.name}${d.place ? html` <span class=${"latest-place" + (d.place === 1 ? " first" : "")}>${placeText(d.place)}</span>` : null}</div>
         <div class="row-sub">${[d.event, d.date ? fmtDate(d.date) : ""].filter(Boolean).join(" · ")}</div></a>
       <button class="btn btn-quiet" type="button" aria-label=${"Paste the list of " + d.name} onClick=${() => onPaste([d.name, d.place ? placeText(d.place) : "", d.event].filter(Boolean).join(", "))}>Paste list</button></div>`)}</div>
-    ${all.length ? html`<p class="hint deck-foot">Results and lists are from <a href=${FEED_SITE} target="_blank" rel="noopener">Union Arena Decklists</a>, read from its feed each night.</p>` : null}`;
+    ${all.length ? html`<p class="hint deck-foot">Results and lists are from <a href=${FEED_SITE} target="_blank" rel="noopener">Union Arena Decklists</a>, checked each night.</p>` : null}`;
 }
 
 // ---------- pasting a deck in, or changing one ----------

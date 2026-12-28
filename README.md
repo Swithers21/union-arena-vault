@@ -10,7 +10,7 @@ Where the data comes from, each night (`.github/workflows/nightly.yml`):
 
 - **TCGplayer's catalog and prices** for the English cards, from [TCGCSV](https://tcgcsv.com), a free mirror of
   TCGplayer's API (`tools/update_tcgcsv.py`, `tools/build_data.py`).
-- **The newest tournament decks**, as links, from [Union Arena Decklists](https://unionarenadecklists.com)' feed
+- **The newest tournament decks**, as links, from [Union Arena Decklists](https://unionarenadecklists.com)
   (`tools/build_decks.py`). Bandai's own lists are on BANDAI TCG+, whose terms don't allow reading it automatically, so
   the app links to Bandai's page instead.
 
