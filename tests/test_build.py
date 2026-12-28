@@ -167,7 +167,7 @@ class Decks(unittest.TestCase):
             build_decks.read_feed(b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "b">]><rss/>')
 
     def test_the_front_page(self):
-        row = lambda href, text: '<li><a class="r" href="%s"><img alt="Mirko Union Arena decklist"><span><b>%s</b></a> <a href="/go/tcgplayer/1.html">TCGplayer</a></li>' % (href, text)
+        row = lambda href, text: '<li><a class="r" href="%s"><img alt="Mirko Union Arena decklist"><i>%s list</i><span><b>%s</b></a> <a href="/go/tcgplayer/1.html">TCGplayer</a></li>' % (href, "event" if "/event-" in href else "tournament", text)
         page = "<html><ul>" + "".join([
             row("/decklists/mirko-red/tournament-3rd-mha-1.html", "Mirko (Red)</b><span>tournament list · Bear Cave CCG Local · Somebody · 2026-12-26</span></span><time>2026-12-26</time>"),
             row("/decklists/eren-jaeger-attack-titan-red/event-1st-aot-2.html", "Eren Jaeger (Attack Titan) (Red)</b><span>event list · Hotkei Weekly | 12/23/26 · [X] Player77 · 2026-12-23</span></span>"),

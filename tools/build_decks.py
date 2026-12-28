@@ -92,7 +92,7 @@ class Links(HTMLParser):
 
 
 def read_front(html):
-    """The front page's event results: links that say "Mirko (Red) tournament list · Bear Cave CCG Local · Somebody ·
+    """The front page's event results: links that say "tournament list Mirko (Red) tournament list · Bear Cave CCG Local · Somebody ·
     2026-12-26" (the one before the date is the player's name: left out)."""
     p = Links()
     p.feed(html)
@@ -100,7 +100,7 @@ def read_front(html):
     for href, text in p.links:
         url = urljoin(SITE, href)
         m = PLACED.search(url)
-        t = re.match(r"(.+?)\s*\((%s)\)\s*(?:tournament|event) list\s*·\s*(.+?)\s*·\s*(\d{4}-\d\d-\d\d)\b" % "|".join(COLORS), text)
+        t = re.match(r"(?:(?:tournament|event) list\s+)?(.+?)\s*\((%s)\)\s*(?:tournament|event) list\s*·\s*(.+?)\s*·\s*(\d{4}-\d\d-\d\d)\b" % "|".join(COLORS), text)
         if not url.startswith(SITE) or not m or not t:
             continue
         parts = [x.strip() for x in t.group(3).split("·")]
@@ -140,7 +140,7 @@ def allowed():
 
 def merge(new, old, today):
     first = (today - timedelta(days=KEEP_DAYS)).isoformat()
-    by = {d["url"]: d for d in old if isinstance(d, dict) and str(d.get("url", "")).startswith(SITE)}
+    by = {d["url"]: dict(d, name=re.sub(r"^(?:tournament|event) list ", "", str(d["name"]))) for d in old if isinstance(d, dict) and str(d.get("url", "")).startswith(SITE)}
     by.update({d["url"]: d for d in new})
     keep = [d for d in by.values() if d["date"] >= first or not d["date"]]
     return once(sorted(keep, key=lambda d: (d["date"], -(d["place"] or 999), d["name"], d["url"]), reverse=True))[:KEEP]
