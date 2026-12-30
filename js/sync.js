@@ -11,7 +11,7 @@ import {db, everything, takeIn, STORE_NAMES, sharedSettings, takeInSettings, new
 import {toSend, sent, toFetch, fetched, toTrash, trashDone} from "./photos.js";
 import {scroller, pageY, pageTo} from "./scroll.js";
 
-const CLIENT_ID = "923006208047-15uv7rnc6a9srn2s8uqlbopfdr5hhuv5.apps.googleusercontent.com";   // (your Google sign-in client, shared with Card Vault; not a secret)
+const CLIENT_ID = "923006208047-8ise6indnoftvh58uf0uf1cptleee5dd.apps.googleusercontent.com";   // (your Google sign-in client for this app; not a secret)
 const TOKEN_KEY = "uav.gdriveToken", STATE_KEY = "uav.gdriveState", PENDING_KEY = "uav.gdrivePending";
 const SIGN_IN_PAGE = "oauth.html";   // (Union Arena Vault's own: Google is told to come back to it)
 const SILENT_KEY = "uav.gdriveSilent";    // the last quiet sign-in, and the last that didn't work: {at, failedAt, state}
