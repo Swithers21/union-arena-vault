@@ -16,7 +16,7 @@ Where the data comes from, each night (`.github/workflows/nightly.yml`):
 
 Graded prices come from PriceCharting with your own key (Settings), and grading fees from Card Vault's nightly list.
 Sync between devices goes through your Google Drive (its own file, "Union Arena Vault sync.json"), with its own Google
-sign-in (`oauth.html`), kept apart from Card Vault's. It uses the same Google sign-in client as Card Vault, which needs
+sign-in (`oauth.html`), kept apart from Card Vault's. It has its own Google sign-in client (`CLIENT_ID` in `js/sync.js`), which needs
 https://swithers21.github.io/union-arena-vault/oauth.html among its authorized redirect addresses.
 
 Tests: `cd tests && python -m unittest discover` (needs Playwright and Pillow).
